@@ -114,7 +114,7 @@
       }
 
       setStatus('', '');
-      // Sending is not connected yet.
+      // Sending is handled by js/form-handler.js
     });
   }
 
