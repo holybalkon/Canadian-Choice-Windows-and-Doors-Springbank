@@ -1,106 +1,69 @@
 (function () {
-  'use strict';
+  const API_ENDPOINT = '/api/send-quote';
+  const SITE_KEY = 'springbank';
 
-  var API_ENDPOINT = '/api/send-quote';
-  var SITE_KEY = 'springbank';
+  document.addEventListener('DOMContentLoaded', () => {
+    const forms = document.querySelectorAll('form');
 
-  var SUCCESS_TEXT = 'Thank you! Your request has been sent. We will contact you shortly.';
-  var ERROR_TEXT = 'Something went wrong. Please try again or call us.';
+    forms.forEach((form) => {
+      if (form.dataset.formHandler === 'true') return;
+      form.dataset.formHandler = 'true';
 
-  function getStatus(form) {
-    var el = form.querySelector('.cf-status');
-    if (!el) {
-      el = document.createElement('p');
-      el.className = 'cf-status';
-      el.setAttribute('role', 'status');
-      el.setAttribute('aria-live', 'polite');
-      var actions = form.querySelector('.cf-actions');
-      form.insertBefore(el, actions || null);
-    }
-    return el;
-  }
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
 
-  function setStatus(form, text, type) {
-    var el = getStatus(form);
-    el.textContent = text;
-    el.className = 'cf-status' + (type ? ' cf-status--' + type : '');
-  }
+        if (form.querySelector('.cf-invalid')) return;
 
-  function clearDraft() {
-    try { sessionStorage.removeItem('cf-draft'); } catch (e) { /* ignore */ }
-  }
+        const submitBtn = form.querySelector('button[type="submit"], input[type="submit"]');
+        const originalBtnText = submitBtn ? (submitBtn.textContent || submitBtn.value) : '';
 
-  function clearOtherForms(current) {
-    document.querySelectorAll('form').forEach(function (f) {
-      if (f !== current) f.reset();
-    });
-  }
+        let statusEl = form.querySelector('.cf-status');
+        if (!statusEl) {
+          statusEl = document.createElement('div');
+          statusEl.className = 'cf-status';
+          statusEl.style.marginTop = '12px';
+          form.appendChild(statusEl);
+        }
 
-  async function send(form) {
-    var button = form.querySelector('button[type="submit"]');
-    var originalLabel = button ? button.textContent : '';
-    var payload = Object.fromEntries(new FormData(form));
-    payload.siteKey = SITE_KEY;
-    payload.pageUrl = window.location.href;
+        const payload = Object.fromEntries(new FormData(form).entries());
+        payload.siteKey = SITE_KEY;
+        payload.pageUrl = window.location.href;
 
-    if (button) {
-      button.disabled = true;
-      button.textContent = 'Sending...';
-    }
-    form.setAttribute('aria-busy', 'true');
-    setStatus(form, '', '');
+        if (submitBtn) {
+          submitBtn.disabled = true;
+          if (submitBtn.tagName === 'BUTTON') submitBtn.textContent = 'Sending...';
+          else submitBtn.value = 'Sending...';
+        }
 
-    try {
-      var response = await fetch(API_ENDPOINT, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
+        statusEl.textContent = '';
+        statusEl.className = 'cf-status';
+
+        try {
+          const res = await fetch(API_ENDPOINT, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+          });
+
+          const data = await res.json().catch(() => ({}));
+
+          if (!res.ok) throw new Error(data.error || data.message || 'Failed to send request.');
+
+          statusEl.textContent = 'Thank you! Your request has been sent. We will contact you shortly.';
+          statusEl.classList.add('cf-status--success');
+          form.reset();
+          try { sessionStorage.removeItem('cf-draft'); } catch (_) {}
+        } catch (err) {
+          statusEl.textContent = err.message || 'Something went wrong. Please try again.';
+          statusEl.classList.add('cf-status--error');
+        } finally {
+          if (submitBtn) {
+            submitBtn.disabled = false;
+            if (submitBtn.tagName === 'BUTTON') submitBtn.textContent = originalBtnText;
+            else submitBtn.value = originalBtnText;
+          }
+        }
       });
-      var data = null;
-      try { data = await response.json(); } catch (e) { /* non-JSON body */ }
-      if (!response.ok || (data && data.success === false)) {
-        throw new Error((data && (data.error || data.message)) || ERROR_TEXT);
-      }
-      form.reset();
-      clearDraft();
-      clearOtherForms(form);
-      setStatus(form, SUCCESS_TEXT, 'success');
-    } catch (err) {
-      var text = err && err.message && err.message !== 'Failed to fetch' ? err.message : ERROR_TEXT;
-      setStatus(form, text, 'error');
-    } finally {
-      form.removeAttribute('aria-busy');
-      if (button) {
-        button.disabled = false;
-        button.textContent = originalLabel;
-      }
-    }
-  }
-
-  function init(form) {
-    if (form.dataset.formHandler === '1') return;
-    form.dataset.formHandler = '1';
-    form.addEventListener('submit', function (e) {
-      e.preventDefault();
-      // Existing validation (js/contact-form.js) runs first and marks bad fields.
-      if (form.querySelector('.cf-invalid')) return;
-      if (!form.checkValidity()) {
-        setStatus(form, 'Please fill in all required fields correctly.', 'error');
-        return;
-      }
-      var button = form.querySelector('button[type="submit"]');
-      if (button && button.disabled) return;
-      send(form);
     });
-  }
-
-  function initAll() {
-    document.querySelectorAll('form').forEach(init);
-  }
-
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', initAll);
-  } else {
-    initAll();
-  }
+  });
 })();
